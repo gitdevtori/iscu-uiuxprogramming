@@ -39,13 +39,6 @@
         </div>
 
         <ul id="favoriteList" class="favorite-list"></ul>
-
-        <div id="favorite-detail" hidden>
-            <h3 id="favoriteDetailTitle" tabindex="-1"></h3>
-            <p>찜할 때 선택한 취향이에요.</p>
-            <p id="favoriteDetailSummary" class="selection-summary"></p>
-            <button type="button" id="backToFavoritesButton" class="secondary">찜한 메뉴 목록으로 돌아가기</button>
-        </div>
     </section>
 
     <section id="meal-record">
@@ -114,6 +107,24 @@
 <footer>
     <p>오늘뭐먹지</p>
 </footer>
+
+<div id="recordModal" class="modal" data-modal role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalDescription" hidden>
+    <div class="modal-backdrop" data-modal-close></div>
+    <div class="modal-dialog" tabindex="-1">
+        <div class="modal-header">
+            <h2 id="modalTitle"></h2>
+            <button type="button" class="modal-close" data-modal-close aria-label="대화상자 닫기">닫기 ✕</button>
+        </div>
+        <div class="modal-body">
+            <p id="modalDescription"></p>
+            <dl id="modalDetail" class="modal-detail" hidden></dl>
+        </div>
+        <div class="modal-actions">
+            <button type="button" id="modalCancelButton" class="secondary" data-modal-close>닫기</button>
+            <button type="button" id="modalConfirmButton" class="modal-confirm" hidden>확인</button>
+        </div>
+    </div>
+</div>
 
 <script src="script.js"></script>
 

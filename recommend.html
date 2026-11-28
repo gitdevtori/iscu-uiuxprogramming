@@ -29,55 +29,59 @@
 
     <section id="recommend">
         <h2>종류별 메뉴 둘러보기</h2>
-        <p>음식 종류 탭을 선택해 추천 후보 메뉴를 미리 살펴보세요. 탭에서는 좌우 방향키로 이동할 수 있습니다.</p>
+        <p>음식 종류를 골라 추천 후보 메뉴를 살펴보세요.</p>
 
         <img src="assets/images/food.png" alt="한식(찌개·비빔밥), 양식(피자·파스타·햄버거), 일식(초밥), 분식(떡볶이) 등 종류별 대표 메뉴가 차려진 식탁">
 
-        <div class="tabs" role="tablist" aria-label="음식 종류">
-            <button type="button" id="tab-korean" class="tab is-active" role="tab" data-tab="korean" aria-selected="true" aria-controls="panel-korean" tabindex="0">한식</button>
-            <button type="button" id="tab-western" class="tab" role="tab" data-tab="western" aria-selected="false" aria-controls="panel-western" tabindex="-1">양식</button>
-            <button type="button" id="tab-japanese" class="tab" role="tab" data-tab="japanese" aria-selected="false" aria-controls="panel-japanese" tabindex="-1">일식</button>
-            <button type="button" id="tab-snack" class="tab" role="tab" data-tab="snack" aria-selected="false" aria-controls="panel-snack" tabindex="-1">분식</button>
-        </div>
+        <div class="tabs-container" data-tabs>
+            <div class="tabs" role="tablist" aria-label="음식 종류">
+                <button type="button" id="tab-korean" class="tab is-active" role="tab" data-tab="korean" aria-selected="true" aria-controls="panel-korean" tabindex="0">한식</button>
+                <button type="button" id="tab-western" class="tab" role="tab" data-tab="western" aria-selected="false" aria-controls="panel-western" tabindex="-1">양식</button>
+                <button type="button" id="tab-japanese" class="tab" role="tab" data-tab="japanese" aria-selected="false" aria-controls="panel-japanese" tabindex="-1">일식</button>
+                <button type="button" id="tab-snack" class="tab" role="tab" data-tab="snack" aria-selected="false" aria-controls="panel-snack" tabindex="-1">분식</button>
+            </div>
 
-        <div class="tab-panel" id="panel-korean" role="tabpanel" aria-labelledby="tab-korean">
-            <ul class="menu-list">
-                <li>김치찌개</li>
-                <li>된장찌개</li>
-                <li>순두부찌개</li>
-                <li>비빔밥</li>
-                <li>제육볶음</li>
-            </ul>
-        </div>
+            <p class="tabs-status" data-tabs-status role="status">현재 선택된 종류: 한식 (5개 메뉴)</p>
 
-        <div class="tab-panel" id="panel-western" role="tabpanel" aria-labelledby="tab-western" hidden>
-            <ul class="menu-list">
-                <li>파스타</li>
-                <li>피자</li>
-                <li>햄버거</li>
-                <li>돈가스</li>
-                <li>오므라이스</li>
-            </ul>
-        </div>
+            <div class="tab-panel" id="panel-korean" role="tabpanel" aria-labelledby="tab-korean">
+                <ul class="menu-list">
+                    <li>김치찌개</li>
+                    <li>된장찌개</li>
+                    <li>순두부찌개</li>
+                    <li>비빔밥</li>
+                    <li>제육볶음</li>
+                </ul>
+            </div>
 
-        <div class="tab-panel" id="panel-japanese" role="tabpanel" aria-labelledby="tab-japanese" hidden>
-            <ul class="menu-list">
-                <li>초밥</li>
-                <li>우동</li>
-                <li>소바</li>
-                <li>규동</li>
-                <li>매운 라멘</li>
-            </ul>
-        </div>
+            <div class="tab-panel" id="panel-western" role="tabpanel" aria-labelledby="tab-western" hidden>
+                <ul class="menu-list">
+                    <li>파스타</li>
+                    <li>피자</li>
+                    <li>햄버거</li>
+                    <li>돈가스</li>
+                    <li>오므라이스</li>
+                </ul>
+            </div>
 
-        <div class="tab-panel" id="panel-snack" role="tabpanel" aria-labelledby="tab-snack" hidden>
-            <ul class="menu-list">
-                <li>떡볶이</li>
-                <li>김밥</li>
-                <li>라면</li>
-                <li>순대</li>
-                <li>튀김</li>
-            </ul>
+            <div class="tab-panel" id="panel-japanese" role="tabpanel" aria-labelledby="tab-japanese" hidden>
+                <ul class="menu-list">
+                    <li>초밥</li>
+                    <li>우동</li>
+                    <li>소바</li>
+                    <li>규동</li>
+                    <li>매운 라멘</li>
+                </ul>
+            </div>
+
+            <div class="tab-panel" id="panel-snack" role="tabpanel" aria-labelledby="tab-snack" hidden>
+                <ul class="menu-list">
+                    <li>떡볶이</li>
+                    <li>김밥</li>
+                    <li>라면</li>
+                    <li>순대</li>
+                    <li>튀김</li>
+                </ul>
+            </div>
         </div>
     </section>
 

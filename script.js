@@ -37,7 +37,7 @@ menuLinks.forEach(function (link) {
 
 // 모바일 메뉴가 열린 상태에서 Escape 키로 닫고 버튼으로 초점 복귀
 document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && mainMenu.classList.contains("is-open")) {
+    if (event.key === "Escape" && !document.body.classList.contains("is-modal-open") && mainMenu.classList.contains("is-open")) {
         setMenuOpen(false);
         if (menuButton.offsetParent !== null) {
             menuButton.focus();
@@ -67,6 +67,335 @@ function setStatusMessage(element, type, text) {
     }
 }
 
+// ==================================================
+// 재사용 UI 컴포넌트 1: 탭 (Tabs)
+// ==================================================
+function initTabs(container) {
+    const tablist = container.querySelector('[role="tablist"]');
+    const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
+    const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
+    const statusElement = container.querySelector("[data-tabs-status]");
+
+    if (!tablist || tabs.length === 0 || panels.length === 0) {
+        return;
+    }
+
+    function activateTab(targetTab, shouldFocus) {
+        const targetPanelId = targetTab.getAttribute("aria-controls");
+        let activePanel = null;
+
+        tabs.forEach(function (tab) {
+            const isSelected = tab === targetTab;
+            tab.classList.toggle("is-active", isSelected);
+            tab.setAttribute("aria-selected", String(isSelected));
+            tab.tabIndex = isSelected ? 0 : -1;
+        });
+
+        panels.forEach(function (panel) {
+            const isTarget = panel.id === targetPanelId;
+            panel.hidden = !isTarget;
+            if (isTarget) {
+                activePanel = panel;
+            }
+        });
+
+        if (statusElement) {
+            const label = targetTab.textContent.trim();
+            const itemCount = activePanel ? activePanel.querySelectorAll("li").length : 0;
+            statusElement.textContent = itemCount > 0
+                ? "현재 선택된 종류: " + label + " (" + itemCount + "개 메뉴)"
+                : "현재 선택된 탭: " + label;
+        }
+
+        if (shouldFocus) {
+            targetTab.focus();
+        }
+    }
+
+    tablist.addEventListener("click", function (event) {
+        const tab = event.target.closest('[role="tab"]');
+        if (tab && tabs.includes(tab)) {
+            activateTab(tab, false);
+        }
+    });
+
+    tablist.addEventListener("keydown", function (event) {
+        const currentTab = event.target.closest('[role="tab"]');
+        if (!currentTab || !tabs.includes(currentTab)) {
+            return;
+        }
+        const currentIndex = tabs.indexOf(currentTab);
+        let nextIndex = -1;
+
+        if (event.key === "ArrowRight") {
+            nextIndex = (currentIndex + 1) % tabs.length;
+        } else if (event.key === "ArrowLeft") {
+            nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        } else if (event.key === "Home") {
+            nextIndex = 0;
+        } else if (event.key === "End") {
+            nextIndex = tabs.length - 1;
+        }
+
+        if (nextIndex !== -1) {
+            event.preventDefault();
+            activateTab(tabs[nextIndex], true);
+        }
+    });
+
+    const initialTab = tabs.find(function (tab) {
+        return tab.getAttribute("aria-selected") === "true";
+    }) || tabs[0];
+    activateTab(initialTab, false);
+}
+
+// ==================================================
+// 재사용 UI 컴포넌트 2: 아코디언 (Accordion)
+// ==================================================
+function initAccordion(container) {
+    const triggers = Array.from(container.querySelectorAll(".accordion-trigger"));
+    const statusElement = container.querySelector("[data-accordion-status]");
+
+    if (triggers.length === 0) {
+        return;
+    }
+
+    function updateStatus() {
+        if (!statusElement) {
+            return;
+        }
+        const openCount = triggers.filter(function (trigger) {
+            return trigger.getAttribute("aria-expanded") === "true";
+        }).length;
+        statusElement.textContent = "전체 " + triggers.length + "개 질문 중 " + openCount + "개 열림";
+    }
+
+    function setItemOpen(trigger, isOpen) {
+        const item = trigger.closest(".accordion-item");
+        const stateBadge = trigger.querySelector(".accordion-state");
+        const panelId = trigger.getAttribute("aria-controls");
+        const panel = panelId ? document.getElementById(panelId) : null;
+
+        trigger.setAttribute("aria-expanded", String(isOpen));
+        if (item) {
+            item.classList.toggle("is-open", isOpen);
+        }
+        if (stateBadge) {
+            stateBadge.textContent = isOpen ? "− 접기" : "+ 펼치기";
+        }
+        if (panel) {
+            panel.hidden = !isOpen;
+        }
+        updateStatus();
+    }
+
+    container.addEventListener("click", function (event) {
+        const trigger = event.target.closest(".accordion-trigger");
+        if (!trigger || !triggers.includes(trigger)) {
+            return;
+        }
+        const isOpen = trigger.getAttribute("aria-expanded") === "true";
+        setItemOpen(trigger, !isOpen);
+    });
+
+    container.addEventListener("keydown", function (event) {
+        const trigger = event.target.closest(".accordion-trigger");
+        if (!trigger || !triggers.includes(trigger)) {
+            return;
+        }
+        const currentIndex = triggers.indexOf(trigger);
+        let nextIndex = -1;
+
+        if (event.key === "ArrowDown") {
+            nextIndex = (currentIndex + 1) % triggers.length;
+        } else if (event.key === "ArrowUp") {
+            nextIndex = (currentIndex - 1 + triggers.length) % triggers.length;
+        } else if (event.key === "Home") {
+            nextIndex = 0;
+        } else if (event.key === "End") {
+            nextIndex = triggers.length - 1;
+        }
+
+        if (nextIndex !== -1) {
+            event.preventDefault();
+            triggers[nextIndex].focus();
+        }
+    });
+
+    triggers.forEach(function (trigger) {
+        setItemOpen(trigger, trigger.getAttribute("aria-expanded") === "true");
+    });
+}
+
+// ==================================================
+// 재사용 UI 컴포넌트 3: 모달 (Modal)
+// ==================================================
+function createModalController(modalElement) {
+    if (!modalElement) {
+        return null;
+    }
+
+    const dialog = modalElement.querySelector(".modal-dialog");
+    const titleElement = modalElement.querySelector("#modalTitle");
+    const descriptionElement = modalElement.querySelector("#modalDescription");
+    const detailElement = modalElement.querySelector("#modalDetail");
+    const cancelButton = modalElement.querySelector("#modalCancelButton");
+    const confirmButton = modalElement.querySelector("#modalConfirmButton");
+    const focusableSelector = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    let lastFocusedElement = null;
+    let fallbackFocusElement = null;
+    let onConfirmCallback = null;
+
+    function getBackgroundElements() {
+        return Array.from(document.body.children).filter(function (element) {
+            return element !== modalElement && element.tagName !== "SCRIPT";
+        });
+    }
+
+    function getFocusableElements() {
+        return Array.from(dialog.querySelectorAll(focusableSelector)).filter(function (element) {
+            return !element.hidden && element.offsetParent !== null;
+        });
+    }
+
+    function isOpen() {
+        return !modalElement.hidden;
+    }
+
+    function close(options) {
+        if (!isOpen()) {
+            return;
+        }
+        const settings = options || {};
+        const shouldRestoreFocus = settings.restoreFocus !== false;
+        const restoreTarget = lastFocusedElement;
+        const fallbackTarget = fallbackFocusElement;
+
+        modalElement.hidden = true;
+        document.body.classList.remove("is-modal-open");
+        getBackgroundElements().forEach(function (element) {
+            element.inert = false;
+        });
+
+        lastFocusedElement = null;
+        fallbackFocusElement = null;
+        onConfirmCallback = null;
+
+        if (shouldRestoreFocus) {
+            if (restoreTarget && document.body.contains(restoreTarget) && restoreTarget.offsetParent !== null) {
+                restoreTarget.focus();
+            } else if (fallbackTarget && document.body.contains(fallbackTarget)) {
+                fallbackTarget.focus();
+            }
+        }
+    }
+
+    function open(config) {
+        const options = config || {};
+        lastFocusedElement = options.triggerElement || document.activeElement;
+        fallbackFocusElement = options.fallbackFocus || null;
+        onConfirmCallback = typeof options.onConfirm === "function" ? options.onConfirm : null;
+
+        titleElement.textContent = options.title || "";
+        descriptionElement.textContent = options.description || "";
+
+        detailElement.textContent = "";
+        if (Array.isArray(options.details) && options.details.length > 0) {
+            options.details.forEach(function (entry) {
+                const term = document.createElement("dt");
+                const value = document.createElement("dd");
+                term.textContent = entry.label;
+                value.textContent = entry.value;
+                detailElement.appendChild(term);
+                detailElement.appendChild(value);
+            });
+            detailElement.hidden = false;
+        } else {
+            detailElement.hidden = true;
+        }
+
+        cancelButton.textContent = options.cancelText || "닫기";
+
+        if (options.confirmText) {
+            confirmButton.textContent = options.confirmText;
+            confirmButton.hidden = false;
+            confirmButton.classList.toggle("is-danger", Boolean(options.isDanger));
+        } else {
+            confirmButton.textContent = "";
+            confirmButton.hidden = true;
+            confirmButton.classList.remove("is-danger");
+        }
+
+        getBackgroundElements().forEach(function (element) {
+            element.inert = true;
+        });
+        modalElement.hidden = false;
+        document.body.classList.add("is-modal-open");
+
+        // 파괴적 확인 동작의 오작동을 막기 위해 안전한 취소/닫기 버튼으로 초점 이동
+        cancelButton.focus();
+    }
+
+    modalElement.addEventListener("click", function (event) {
+        if (event.target.closest("[data-modal-close]")) {
+            close({ restoreFocus: true });
+        }
+    });
+
+    confirmButton.addEventListener("click", function () {
+        const callback = onConfirmCallback;
+        close({ restoreFocus: false });
+        if (callback) {
+            callback();
+        }
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (!isOpen()) {
+            return;
+        }
+
+        if (event.key === "Escape") {
+            event.preventDefault();
+            close({ restoreFocus: true });
+            return;
+        }
+
+        if (event.key === "Tab") {
+            const focusable = getFocusableElements();
+            if (focusable.length === 0) {
+                event.preventDefault();
+                dialog.focus();
+                return;
+            }
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+
+            if (event.shiftKey) {
+                if (document.activeElement === first || !dialog.contains(document.activeElement)) {
+                    event.preventDefault();
+                    last.focus();
+                }
+            } else if (document.activeElement === last || !dialog.contains(document.activeElement)) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+    });
+
+    return {
+        open: open,
+        close: close,
+        isOpen: isOpen
+    };
+}
+
+// 공통 UI 컴포넌트 일괄 초기화
+document.querySelectorAll("[data-tabs]").forEach(initTabs);
+document.querySelectorAll("[data-accordion]").forEach(initAccordion);
+const recordModal = createModalController(document.querySelector("#recordModal"));
+
 // 필요한 요소 선택
 const recommendForm = document.querySelector("#recommend-form");
 const categorySelect = document.querySelector("#category");
@@ -80,8 +409,6 @@ const recommendMessage = document.querySelector("#recommendMessage");
 const noResultMessage = document.querySelector("#noResultMessage");
 const flowPanels = document.querySelectorAll(".flow-panel");
 const steps = document.querySelectorAll("#input .steps li");
-const tabButtons = document.querySelectorAll(".tab");
-const tabPanels = document.querySelectorAll(".tab-panel");
 const emailForm = document.querySelector("#email-form");
 const emailInput = document.querySelector("#email");
 const emailHint = document.querySelector("#emailHint");
@@ -95,9 +422,6 @@ const favoriteList = document.querySelector("#favoriteList");
 const emptyFavorites = document.querySelector("#emptyFavorites");
 const favoritesMessage = document.querySelector("#favoritesMessage");
 const storageMessage = document.querySelector("#storageMessage");
-const favoriteDetail = document.querySelector("#favorite-detail");
-const favoriteDetailTitle = document.querySelector("#favoriteDetailTitle");
-const favoriteDetailSummary = document.querySelector("#favoriteDetailSummary");
 const favoriteStorageKey = "today-menu-favorites";
 let currentStep = 0;
 let currentRecommendation = null;
@@ -158,55 +482,6 @@ function getFoods(category, spicy) {
     return foods.filter(function (food) {
         return spicy === "all" || food.spicy === spicy;
     });
-}
-
-// 선택한 탭만 강조·초점 가능하게 바꾸고 해당 메뉴 목록만 보여주는 함수
-function showTab(tabName, shouldFocus) {
-    let activeTab = null;
-
-    tabButtons.forEach(function (tab) {
-        const isSelected = tab.dataset.tab === tabName;
-        tab.classList.toggle("is-active", isSelected);
-        tab.setAttribute("aria-selected", String(isSelected));
-        tab.tabIndex = isSelected ? 0 : -1;
-        if (isSelected) {
-            activeTab = tab;
-        }
-    });
-
-    tabPanels.forEach(function (panel) {
-        panel.hidden = panel.id !== "panel-" + tabName;
-    });
-
-    if (shouldFocus && activeTab) {
-        activeTab.focus();
-    }
-}
-
-function handleTabClick(event) {
-    showTab(event.currentTarget.dataset.tab, false);
-}
-
-// 탭 목록에서 좌우 방향키·Home·End 키로 탭을 전환하는 함수
-function handleTabKeydown(event) {
-    const tabArray = Array.from(tabButtons);
-    const currentIndex = tabArray.indexOf(event.currentTarget);
-    let nextIndex = -1;
-
-    if (event.key === "ArrowRight") {
-        nextIndex = (currentIndex + 1) % tabArray.length;
-    } else if (event.key === "ArrowLeft") {
-        nextIndex = (currentIndex - 1 + tabArray.length) % tabArray.length;
-    } else if (event.key === "Home") {
-        nextIndex = 0;
-    } else if (event.key === "End") {
-        nextIndex = tabArray.length - 1;
-    }
-
-    if (nextIndex !== -1) {
-        event.preventDefault();
-        showTab(tabArray[nextIndex].dataset.tab, true);
-    }
 }
 
 // 현재 단계의 화면과 진행 표시를 바꾸고 제목으로 이동하는 함수
@@ -370,7 +645,6 @@ function renderFavorites() {
     }
     favoriteList.textContent = "";
     favoriteList.hidden = false;
-    favoriteDetail.hidden = true;
     favoriteCount.textContent = favorites.length;
     emptyFavorites.hidden = favorites.length !== 0;
 
@@ -387,16 +661,16 @@ function renderFavorites() {
         buttons.className = "flow-buttons";
         viewButton.type = "button";
         viewButton.textContent = "다시 보기";
-        viewButton.setAttribute("aria-label", favorite.name + " 상세 다시 보기");
+        viewButton.setAttribute("aria-label", favorite.name + " 상세 모달 열기");
         viewButton.addEventListener("click", function () {
-            showFavorite(favorite);
+            showFavoriteModal(favorite, viewButton);
         });
         removeButton.type = "button";
         removeButton.className = "secondary";
         removeButton.textContent = "찜 해제";
-        removeButton.setAttribute("aria-label", favorite.name + " 찜 해제");
+        removeButton.setAttribute("aria-label", favorite.name + " 찜 해제 확인");
         removeButton.addEventListener("click", function () {
-            removeFavorite(favorite.name);
+            confirmRemoveFavorite(favorite, removeButton);
         });
 
         buttons.appendChild(viewButton);
@@ -429,14 +703,46 @@ function handleFavorite() {
     document.querySelector("#viewFavoritesButton").focus();
 }
 
-// 새 추천을 실행하지 않고 찜할 당시의 메뉴와 선택값을 보여주는 함수
-function showFavorite(favorite) {
-    favoriteDetailTitle.textContent = favorite.name;
-    favoriteDetailSummary.textContent = categoryNames[favorite.category] + " · " + spicyNames[favorite.spicy];
-    favoriteList.hidden = true;
-    favoriteDetail.hidden = false;
+// 공통 모달로 찜할 당시의 메뉴와 선택값을 보여주는 함수
+function showFavoriteModal(favorite, triggerButton) {
+    if (!recordModal) {
+        return;
+    }
     setStatusMessage(favoritesMessage, "info", "");
-    favoriteDetailTitle.focus();
+    recordModal.open({
+        title: favorite.name,
+        description: "찜할 때 선택한 취향 정보예요.",
+        details: [
+            { label: "음식 종류", value: categoryNames[favorite.category] },
+            { label: "매운맛 선호", value: spicyNames[favorite.spicy] }
+        ],
+        cancelText: "닫기",
+        triggerElement: triggerButton,
+        fallbackFocus: favoritesTitle
+    });
+}
+
+// 공통 모달로 찜 해제 전 확인을 받는 함수
+function confirmRemoveFavorite(favorite, triggerButton) {
+    if (!recordModal) {
+        removeFavorite(favorite.name);
+        return;
+    }
+    recordModal.open({
+        title: "찜 해제 확인",
+        description: "\"" + favorite.name + "\" 메뉴를 찜한 목록에서 해제할까요?",
+        details: [
+            { label: "선택한 취향", value: categoryNames[favorite.category] + " · " + spicyNames[favorite.spicy] }
+        ],
+        cancelText: "취소",
+        confirmText: "찜 해제하기",
+        isDanger: true,
+        triggerElement: triggerButton,
+        fallbackFocus: favoritesTitle,
+        onConfirm: function () {
+            removeFavorite(favorite.name);
+        }
+    });
 }
 
 // 찜한 메뉴를 해제하고 완료 화면의 찜 버튼도 함께 갱신하는 함수
@@ -445,6 +751,7 @@ function removeFavorite(name) {
         return favorite.name !== name;
     });
     if (!saveFavorites(nextFavorites)) {
+        favoritesTitle.focus();
         return;
     }
     renderFavorites();
@@ -463,7 +770,6 @@ function handleEmailInput() {
     } else {
         emailInput.removeAttribute("aria-invalid");
     }
-    emailHint.removeAttribute("role");
     emailHint.hidden = isEmpty || isValid;
     emailHint.textContent = (isEmpty || isValid)
         ? ""
@@ -529,21 +835,12 @@ if (recommendForm) {
     spicySelect.addEventListener("change", function () {
         validateSelection(spicySelect, spicyHint, "[오류] 매운맛 선호를 선택해 주세요.");
     });
-    tabButtons.forEach(function (tab) {
-        tab.addEventListener("click", handleTabClick);
-        tab.addEventListener("keydown", handleTabKeydown);
-    });
     loadFavorites();
     updateFavoriteButton();
 }
 
 // 내 기록 페이지(my.html)의 찜한 메뉴
 if (favoriteList) {
-    document.querySelector("#backToFavoritesButton").addEventListener("click", function () {
-        favoriteDetail.hidden = true;
-        favoriteList.hidden = false;
-        favoritesTitle.focus();
-    });
     loadFavorites();
     renderFavorites();
 }
@@ -683,9 +980,9 @@ function renderMealRecords() {
         deleteButton.className = "ghost";
         deleteButton.textContent = "삭제";
         deleteButton.disabled = isMealSubmitting;
-        deleteButton.setAttribute("aria-label", meal.name + " 식사 기록 삭제");
+        deleteButton.setAttribute("aria-label", meal.name + " 식사 기록 삭제 확인");
         deleteButton.addEventListener("click", function () {
-            removeMealRecord(index);
+            confirmRemoveMealRecord(meal, index, deleteButton);
         });
         title.textContent = meal.name;
         description.textContent = mealRatingNames[meal.rating] + (meal.reason ? " · " + meal.reason : "");
@@ -718,6 +1015,36 @@ function handleMealFilter(event) {
     renderMealRecords();
 }
 
+// 공통 모달로 식사 기록 삭제 전 확인을 받는 함수
+function confirmRemoveMealRecord(meal, index, triggerButton) {
+    if (isMealSubmitting) {
+        return;
+    }
+    if (!recordModal) {
+        removeMealRecord(index);
+        return;
+    }
+    const details = [
+        { label: "만족도", value: mealRatingNames[meal.rating] }
+    ];
+    if (meal.reason) {
+        details.push({ label: "아쉬웠던 이유", value: meal.reason });
+    }
+    recordModal.open({
+        title: "식사 기록 삭제 확인",
+        description: "\"" + meal.name + "\" 식사 기록을 삭제할까요? 삭제한 기록은 복구할 수 없어요.",
+        details: details,
+        cancelText: "취소",
+        confirmText: "기록 삭제하기",
+        isDanger: true,
+        triggerElement: triggerButton,
+        fallbackFocus: mealRecordsTitle,
+        onConfirm: function () {
+            removeMealRecord(index);
+        }
+    });
+}
+
 // 선택한 기록만 삭제하고 저장에 실패하면 기존 목록을 유지하는 함수
 function removeMealRecord(index) {
     if (isMealSubmitting) {
@@ -735,6 +1062,7 @@ function removeMealRecord(index) {
         mealRecordsTitle.focus();
     } catch (error) {
         setStatusMessage(mealMessage, "error", "[오류] 삭제하지 못했어요. 기록은 유지됩니다. 브라우저 저장 공간과 설정을 확인한 후 다시 시도해 주세요.");
+        mealRecordsTitle.focus();
     }
 }
 

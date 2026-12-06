@@ -54,6 +54,11 @@
         <button type="button" id="mealStartButton" aria-controls="meal-form" aria-expanded="false">식사 기록 작성</button>
         <button type="button" id="mealViewButton" class="secondary" aria-controls="mealRecordsPanel">식사 기록 보기</button>
 
+        <div id="mealDraftNotice" class="draft-notice">
+            <p id="mealDraftStatus" role="status" aria-live="polite"></p>
+            <button type="button" id="mealDraftDiscard" class="secondary" hidden>처음부터 입력하기</button>
+        </div>
+
         <form id="meal-form" novalidate hidden>
             <label for="mealName">먹은 메뉴 (필수)</label>
             <input type="text" id="mealName" name="mealName" maxlength="30" required aria-describedby="mealNameHelp mealNameStatus mealNameError">

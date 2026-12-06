@@ -871,6 +871,9 @@ const emptyMeals = document.querySelector("#emptyMeals");
 const mealCount = document.querySelector("#mealCount");
 const mealFilterButtons = document.querySelectorAll(".filter");
 const mealStorageKey = "today-meal-records";
+const mealDraftKey = "today-meal-draft-v1";
+const mealDraftStatus = document.querySelector("#mealDraftStatus");
+const mealDraftDiscard = document.querySelector("#mealDraftDiscard");
 const mealRatingNames = {
     good: "좋았어요",
     normal: "보통이에요",
@@ -879,6 +882,132 @@ const mealRatingNames = {
 let mealRecords = [];
 let isMealSubmitting = false;
 let mealFilter = "all";
+let currentMealStep = 0;
+let mealDraftCleanupPending = false;
+let hasKnownMealDraft = false;
+
+// 접근 불가(알 수 없음)와 실제로 읽거나 쓴 복구 가능한 초안을 구분한다.
+function readMealDraftData() {
+    const raw = sessionStorage.getItem(mealDraftKey);
+    hasKnownMealDraft = false;
+    const draft = JSON.parse(raw);
+    hasKnownMealDraft = Boolean(draft && draft.version === 1 &&
+        draft.step !== 0 && draft.step !== 2 &&
+        typeof draft.name === "string" && typeof draft.reason === "string");
+    return draft;
+}
+
+function setMealDraftNotice(message, canDiscard) {
+    // 같은 안내를 매 입력마다 다시 읽지 않도록 실제 변경 때만 갱신
+    if (mealDraftStatus.textContent !== message) {
+        mealDraftStatus.textContent = message;
+    }
+    mealDraftDiscard.hidden = !canDiscard;
+}
+
+function saveMealDraft(pendingRecord) {
+    if (currentMealStep !== 1) {
+        return true;
+    }
+    const draft = {
+        version: 1,
+        name: mealNameInput.value,
+        rating: getMealRating(),
+        reason: mealReasonInput.value,
+        step: currentMealStep
+    };
+    if (!draft.name && !draft.rating && !draft.reason) {
+        return clearMealDraft();
+    }
+    if (pendingRecord) {
+        draft.pendingRecord = pendingRecord;
+    }
+    try {
+        sessionStorage.setItem(mealDraftKey, JSON.stringify(draft));
+        hasKnownMealDraft = true;
+        setMealDraftNotice("작성 내용을 임시 보관했어요.", true);
+        return true;
+    } catch (error) {
+        setMealDraftNotice("임시 보관하지 못했어요. 새로고침하면 입력이 사라질 수 있어요.", true);
+        return false;
+    }
+}
+
+function readMealDraft() {
+    try {
+        const draft = readMealDraftData();
+        if (!draft || draft.version !== 1 || draft.step === 0 || draft.step === 2) {
+            return null;
+        }
+        if (typeof draft.name !== "string" || typeof draft.reason !== "string") {
+            throw new Error("잘못된 임시 내용");
+        }
+        // 완료 직전 확인표는 기록 형식을 바꾸지 않고 저장/정리의 부분 실패를 구분한다.
+        if (draft.pendingRecord) {
+            const pending = draft.pendingRecord;
+            const saved = readMealRecords()[pending.index];
+            if (Number.isInteger(pending.index) && saved &&
+                saved.name === pending.name && saved.rating === pending.rating && saved.reason === pending.reason) {
+                mealDraftCleanupPending = !clearMealDraft();
+                return null;
+            }
+        }
+        return draft;
+    } catch (error) {
+        setMealDraftNotice("임시 내용을 불러오지 못했어요.", true);
+        return null;
+    }
+}
+
+function restoreMealDraft() {
+    const draft = readMealDraft();
+    if (!draft) {
+        return;
+    }
+    mealNameInput.value = draft.name;
+    mealReasonInput.value = draft.reason;
+    mealRatingInputs.forEach(function (input) {
+        input.checked = input.value === draft.rating;
+    });
+    toggleMealReason();
+    updateMealStatus(mealNameInput, mealNameStatus, 2, 30);
+    updateMealStatus(mealReasonInput, mealReasonStatus, 10, 100);
+    // 미완성 입력과 잘못된 단계는 작성 화면에서 수정할 수 있게 한다.
+    showMealStep(1, false);
+    setMealDraftNotice("작성 중인 내용을 불러왔어요.", true);
+}
+
+function clearMealDraft() {
+    try {
+        readMealDraftData();
+    } catch (error) {
+        // 읽을 수 없어도 이미 확인한 초안의 존재는 잊지 않는다.
+    }
+    try {
+        sessionStorage.removeItem(mealDraftKey);
+        hasKnownMealDraft = false;
+        mealDraftCleanupPending = false;
+        setMealDraftNotice("", false);
+        return true;
+    } catch (error) {
+        // 삭제만 막힌 경우 값 없는 시작 단계로 덮어써 이전 초안 복구를 막는다.
+        try {
+            sessionStorage.setItem(mealDraftKey, JSON.stringify({ version: 1, step: 0 }));
+            hasKnownMealDraft = false;
+            mealDraftCleanupPending = false;
+            setMealDraftNotice("임시 보관함 정리를 다시 시도해 주세요.", false);
+            return true;
+        } catch (writeError) {
+            if (!hasKnownMealDraft) {
+                // 없는/확인하지 못한 초안 때문에 기존 작성 기능을 막지 않는다.
+                setMealDraftNotice("임시 보관하지 못했어요. 새로고침하면 입력이 사라질 수 있어요.", false);
+                return true;
+            }
+            setMealDraftNotice("임시 내용을 지우지 못했어요. 다시 시도해 주세요.", true);
+            return false;
+        }
+    }
+}
 
 // 개별 입력 항목 오류 표시를 갱신하는 함수
 function setFieldError(target, errorElement, message) {
@@ -896,7 +1025,8 @@ function setFieldError(target, errorElement, message) {
 }
 
 // 시작, 입력, 기록 보기 중 현재 단계에 해당하는 영역만 표시하는 함수
-function showMealStep(step) {
+function showMealStep(step, saveDraft = true) {
+    currentMealStep = step;
     const isOpen = step === 1;
     mealSteps.forEach(function (item, index) {
         if (index === step) {
@@ -917,6 +1047,9 @@ function showMealStep(step) {
         mealRecordsTitle.focus();
     } else {
         mealStartButton.focus();
+    }
+    if (saveDraft && step === 1) {
+        saveMealDraft();
     }
 }
 
@@ -1050,6 +1183,12 @@ function removeMealRecord(index) {
     if (isMealSubmitting) {
         return;
     }
+    // 정리되지 않은 완료 초안의 확인 근거가 삭제되어 다시 복구되는 것을 막는다.
+    if (mealDraftCleanupPending && !clearMealDraft()) {
+        setStatusMessage(mealMessage, "error", "임시 내용 정리 후 다시 삭제해 주세요.");
+        mealRecordsTitle.focus();
+        return;
+    }
     const nextMeals = mealRecords.filter(function (meal, mealIndex) {
         return mealIndex !== index;
     });
@@ -1067,18 +1206,22 @@ function removeMealRecord(index) {
 }
 
 // 새로고침 후에도 식사 기록을 복원하는 함수
+function readMealRecords() {
+    const savedMeals = JSON.parse(localStorage.getItem(mealStorageKey) || "[]");
+    const isValid = Array.isArray(savedMeals) && savedMeals.every(function (meal) {
+        return meal !== null && typeof meal.name === "string" &&
+            Object.keys(mealRatingNames).includes(meal.rating) &&
+            typeof meal.reason === "string";
+    });
+    if (!isValid) {
+        throw new Error("저장 데이터 오류");
+    }
+    return savedMeals;
+}
+
 function loadMealRecords() {
     try {
-        const savedMeals = JSON.parse(localStorage.getItem(mealStorageKey) || "[]");
-        const isValid = Array.isArray(savedMeals) && savedMeals.every(function (meal) {
-            return meal !== null && typeof meal.name === "string" &&
-                Object.keys(mealRatingNames).includes(meal.rating) &&
-                typeof meal.reason === "string";
-        });
-        if (!isValid) {
-            throw new Error("저장 데이터 오류");
-        }
-        mealRecords = savedMeals;
+        mealRecords = readMealRecords();
     } catch (error) {
         setStatusMessage(mealMessage, "error", "[오류] 식사 기록을 불러오지 못했어요. 브라우저 저장 설정을 확인해 주세요.");
     }
@@ -1094,6 +1237,7 @@ function setMealSubmitting(isSubmitting) {
     mealSubmitButton.disabled = isSubmitting;
     mealResetButton.disabled = isSubmitting;
     mealCancelButton.disabled = isSubmitting;
+    mealDraftDiscard.disabled = isSubmitting;
     mealRecordsList.querySelectorAll("button").forEach(function (button) {
         button.disabled = isSubmitting;
     });
@@ -1152,27 +1296,68 @@ function handleMealSubmit(event) {
     // 저장 진행 상태를 확인할 수 있도록 잠시 기다린 뒤 저장
     window.setTimeout(function () {
         try {
-            const nextMeals = mealRecords.concat(meal);
+            // 읽기 실패/다른 탭의 추가 기록을 빈 목록이나 오래된 목록으로 덮어쓰지 않는다.
+            const savedMeals = readMealRecords();
+            const pending = { index: savedMeals.length, ...meal };
+            if (!saveMealDraft(pending)) {
+                try {
+                    readMealDraftData();
+                } catch (error) {
+                    // 저장소가 처음부터 접근 불가였다면 임시 보관 없이 최종 저장한다.
+                }
+                // 최종 저장 전에 기존 백업을 삭제하지 않는다. 확인표를 남길 수 없는
+                // 알려진 초안이 있으면 백업을 보존한 채 재시도를 기다린다.
+                if (hasKnownMealDraft) {
+                    throw new Error("임시 내용 확인표 저장 실패");
+                }
+            }
+            const nextMeals = savedMeals.concat(meal);
             localStorage.setItem(mealStorageKey, JSON.stringify(nextMeals));
             mealRecords = nextMeals;
-            renderMealRecords();
-            setMealSubmitting(false);
-            mealForm.reset();
-            showMealStep(2);
-            setStatusMessage(mealMessage, "success", "[완료] \"" + meal.name + "\" 식사를 기록했어요. 아래 목록에서 확인해 주세요.");
         } catch (error) {
             setMealSubmitting(false);
+            saveMealDraft();
             setStatusMessage(mealMessage, "error", "[오류] 저장하지 못했어요. 입력 내용은 유지됩니다. 브라우저 저장 공간과 설정을 확인한 후 다시 저장해 주세요.");
+            return;
         }
+        // 최종 저장 성공 이후의 정리 실패는 저장 실패로 안내하거나 재제출하지 않는다.
+        const cleared = clearMealDraft();
+        mealDraftCleanupPending = !cleared;
+        setMealSubmitting(false);
+        resetMealFields();
+        showMealStep(2, false);
+        renderMealRecords();
+        if (!cleared) {
+            setMealDraftNotice("기록은 저장됐어요. 임시 내용 정리를 다시 시도해 주세요.", false);
+        }
+        setStatusMessage(mealMessage, "success", "[완료] \"" + meal.name + "\" 식사를 기록했어요. 아래 목록에서 확인해 주세요.");
     }, 700);
 }
 
 // 다시 작성하면 입력값과 안내 문구, 조건부 영역을 함께 초기화하는 함수
 function handleMealReset(event) {
+    // reset 이벤트는 기본값 복원보다 먼저 발생하므로 직접 초기화하고 재저장을 막는다.
+    event.preventDefault();
     if (isMealSubmitting) {
-        event.preventDefault();
         return;
     }
+    startFreshMeal(1);
+}
+
+function startFreshMeal(step) {
+    if (isMealSubmitting || !clearMealDraft()) {
+        return;
+    }
+    resetMealFields();
+    showMealStep(step, false);
+}
+
+function resetMealFields() {
+    mealNameInput.value = "";
+    mealReasonInput.value = "";
+    mealRatingInputs.forEach(function (input) {
+        input.checked = false;
+    });
     setFieldError(mealNameInput, mealNameError, "");
     setFieldError(mealRatingField, mealRatingError, "");
     setFieldError(mealReasonInput, mealReasonError, "");
@@ -1204,6 +1389,16 @@ if (mealForm) {
     mealRatingInputs.forEach(function (input) {
         input.addEventListener("change", toggleMealReason);
     });
+    mealForm.addEventListener("input", function () {
+        if (!isMealSubmitting) {
+            saveMealDraft();
+        }
+    });
+    mealForm.addEventListener("change", function () {
+        if (!isMealSubmitting) {
+            saveMealDraft();
+        }
+    });
     mealForm.addEventListener("submit", handleMealSubmit);
     mealForm.addEventListener("reset", handleMealReset);
     mealViewButton.addEventListener("click", function () {
@@ -1211,19 +1406,18 @@ if (mealForm) {
         showMealStep(2);
     });
     mealStartButton.addEventListener("click", function () {
-        mealForm.reset();
-        showMealStep(1);
+        startFreshMeal(1);
     });
     mealCancelButton.addEventListener("click", function () {
-        if (isMealSubmitting) {
-            return;
-        }
-        mealForm.reset();
-        showMealStep(0);
+        startFreshMeal(0);
+    });
+    mealDraftDiscard.addEventListener("click", function () {
+        startFreshMeal(1);
     });
     mealFilterButtons.forEach(function (button) {
         button.addEventListener("click", handleMealFilter);
     });
     loadMealRecords();
     setMealSubmitting(false);
+    restoreMealDraft();
 }

@@ -725,6 +725,34 @@ footer p {
 }
 
 /* 오늘의 식사 기록 */
+.draft-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px solid #a86244;
+    border-radius: 8px;
+    background-color: #fff4ee;
+    color: #8f3410;
+}
+
+.draft-notice p {
+    flex: 1 1 220px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.draft-notice:has(p:empty) {
+    display: none;
+}
+
+.draft-notice button {
+    margin: 0;
+}
+
 #mealRecords {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
